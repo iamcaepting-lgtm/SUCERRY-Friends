@@ -1,0 +1,88 @@
+name: Build SUCERRY Friends signed APK
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish a GitHub Release after verified build'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build and verify persistent signing certificate
+        shell: bash
+        env:
+          KEY_B64: ${{ secrets.FRIENDS_KEYSTORE_B64 }}
+          FRIENDS_STORE_PASSWORD: ${{ secrets.FRIENDS_STORE_PASSWORD }}
+          FRIENDS_KEY_ALIAS: ${{ secrets.FRIENDS_KEY_ALIAS }}
+          FRIENDS_KEY_PASSWORD: ${{ secrets.FRIENDS_KEY_PASSWORD }}
+          EXPECTED_SHA256: ${{ vars.FRIENDS_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${KEY_B64:?Missing signing key}" "${FRIENDS_STORE_PASSWORD:?Missing store password}" "${FRIENDS_KEY_ALIAS:?Missing alias}" "${FRIENDS_KEY_PASSWORD:?Missing key password}" "${EXPECTED_SHA256:?Missing pinned certificate fingerprint}"
+          export FRIENDS_KEYSTORE_PATH="$RUNNER_TEMP/friends.jks"
+          trap 'rm -f "$FRIENDS_KEYSTORE_PATH"' EXIT
+          umask 077
+          printf '%s' "$KEY_B64" | base64 --decode > "$FRIENDS_KEYSTORE_PATH"
+          unset KEY_B64
+          expected=$(printf '%s' "$EXPECTED_SHA256" | tr -d ':[:space:]' | tr 'A-F' 'a-f')
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          actual_key=$(keytool -exportcert -keystore "$FRIENDS_KEYSTORE_PATH" -alias "$FRIENDS_KEY_ALIAS" -storepass:env FRIENDS_STORE_PASSWORD | sha256sum | cut -d' ' -f1)
+          test "$actual_key" = "$expected"
+          gradle --no-daemon :app:assembleRelease
+          apk=app/build/outputs/apk/release/app-release.apk
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" verify --verbose "$apk"
+          actual_apk=$("$signer" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2)}')
+          test "$actual_apk" = "$expected"
+          version=$(sed -n 's/^APP_VERSION_NAME=//p' gradle.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p dist
+          cp "$apk" "dist/SUCERRY-Friends-v${version}.apk"
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+          printf '%s\n' "$version" > dist/version.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SUCERRY-Friends-signed-apk
+          path: dist/
+          if-no-files-found: error
+  release:
+    if: ${{ inputs.publish }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SUCERRY-Friends-signed-apk
+          path: dist
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version=$(cat dist/version.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          if gh release view "v$version" >/dev/null 2>&1; then echo 'Release already exists'; exit 1; fi
+          gh release create "v$version" "dist/SUCERRY-Friends-v$version.apk" dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "SUCERRY Friends v$version" --notes 'Signed Friends build. See README for setup and limitations.'
