@@ -1,0 +1,11 @@
+<resources>
+    <style name="SucerryPaperDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#B5799B</item>
+        <item name="android:colorBackground">#FFF7FA</item>
+        <item name="android:textColorPrimary">#654C60</item>
+        <item name="android:textColorSecondary">#926C85</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="CloverPaperDialog" parent="SucerryPaperDialog"><item name="android:colorAccent">#70944D</item><item name="android:colorBackground">#F7FAF1</item><item name="android:textColorPrimary">#435439</item><item name="android:textColorSecondary">#647F4B</item></style>
+    <style name="StarPaperDialog" parent="SucerryPaperDialog"><item name="android:colorAccent">#5686AD</item><item name="android:colorBackground">#F2F8FF</item><item name="android:textColorPrimary">#3E526C</item><item name="android:textColorSecondary">#587E9C</item></style>
+</resources>
