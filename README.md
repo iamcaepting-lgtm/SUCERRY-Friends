@@ -23,9 +23,9 @@ Android용 SillyTavern 전용 뷰어 · v1.0.0 (첫 배포 시험판)
 ### 서버 연결
 
 - **Termux**: 기본 주소 `http://127.0.0.1:8000/`에서 본인의 서버를 먼저 실행합니다. 설정 → 서버 연결 → Termux 실행 설정에서 시작 명령어를 바꿀 수 있습니다. 외부 명령 실행을 지원하는 Termux 버전만 별도 권한 및 Termux의 외부 실행 설정 후 자동 시작을 사용할 수 있습니다(기본 OFF). 지원하지 않는 버전에서는 명령 복사 및 수동 실행, 위젯을 사용합니다.
-- **PC / Tailscale**: 각자의 HTTPS 서버 주소를 등록합니다. Tailscale을 사용하는 경우 HTTPS로 설정된 Tailscale Serve 주소 등을 사용할 수 있습니다. Tailscale VPN 연결은 별도로 필요합니다.
-- **Oracle Cloud**: 각자의 HTTPS 서버 주소를 등록합니다. 기존 서버 인증 및 네트워크 접근 제한을 유지합니다. 서버가 실행 중이어야 접속할 수 있습니다.
-- 원격 서버는 신뢰할 수 있는 HTTPS 인증서가 필요합니다. 원격 HTTP 주소(100.x.x.x, 일반 공인 IP, LAN IP 등), 하위 경로로 서비스하는 URL, 자체 서명 인증서 우회는 현재 지원하지 않습니다. 포트 개방이나 인증 해제를 요구하지 않습니다. 원격 전원 관리/SSH/API 키 연동은 미구현입니다.
+- **PC / Tailscale**: 각자의 HTTPS 또는 Tailscale IPv4 HTTP 서버 주소를 등록합니다. Tailscale을 사용하는 경우 HTTPS로 설정된 Tailscale Serve 주소 등을 사용할 수 있습니다. Tailscale VPN 연결은 별도로 필요합니다.
+- **Oracle Cloud**: 각자의 HTTPS 또는 Tailscale IPv4 HTTP 서버 주소를 등록합니다. 기존 서버 인증 및 네트워크 접근 제한을 유지합니다. 서버가 실행 중이어야 접속할 수 있습니다.
+- HTTPS는 신뢰할 수 있는 인증서가 필요합니다. HTTP는 Tailscale IPv4 범위(100.64.0.0/10)의 직접 IP 주소만 등록할 수 있습니다. VPN 연결 여부는 사용자가 확인해야 합니다. 일반 공인 IP 및 LAN HTTP, 하위 경로 URL, 자체 서명 인증서 우회는 지원하지 않습니다. Android 네트워크 설정은 CIDR을 지원하지 않아 cleartext를 허용하고 앱의 주소 검증 및 WebView 요청 필터로 제한합니다. 이 필터는 모든 리다이렉트나 WebSocket을 완전히 통제하는 보안 경계가 아닙니다. 포트 개방이나 인증 해제를 요구하지 않습니다. 원격 전원 관리/SSH/API 키 연동은 미구현입니다.
 - Termux용 기본 명령은 `cd ~/SillyTavern && SILLYTAVERN_BROWSERLAUNCH_ENABLED=false bash start.sh`입니다. 설치 경로가 다른 경우 직접 변경하세요. 서버가 켜진 뒤 앱으로 돌아와 다시 연결하면 됩니다.
 
 ### 선택: Termux 홈 화면 원터치 실행
