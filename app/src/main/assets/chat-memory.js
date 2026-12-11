@@ -1,5 +1,6 @@
 (() => {
-  if (location.origin !== 'http://127.0.0.1:8000') return false;
+  // Native ChatMemory checks the currently configured trusted origin before injecting.
+  if (!['http:', 'https:'].includes(location.protocol)) return false;
   if (window.__sucerryReading) return true;
   const context=()=>window.SillyTavern?.getContext?.();
   const c=context(), events=c?.eventSource, type=(c?.event_types||c?.eventTypes)?.CHAT_CHANGED;

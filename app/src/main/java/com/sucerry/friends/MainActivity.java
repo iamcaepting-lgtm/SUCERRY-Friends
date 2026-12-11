@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     private UpdateManager updater;
     private ReplyNotifications replies;
     
-    static final String VERSION="1.0.0";
+    static final String VERSION="1.1.1";
     private int keyboardInstallEpoch;
     private long backgroundAt=-1;
     private android.os.CancellationSignal bioCancel;
@@ -116,6 +116,7 @@ public class MainActivity extends Activity {
     private void createWeb(){
         long init=SystemClock.elapsedRealtime();
         web=new WebView(this); content.addView(web,0,new FrameLayout.LayoutParams(-1,-1));
+        if(Build.VERSION.SDK_INT>=31)web.setScrollCaptureHint(View.SCROLL_CAPTURE_HINT_INCLUDE);
         WebView.setWebContentsDebuggingEnabled(false);
         WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setUseWideViewPort(false);s.setSupportZoom(false);s.setBuiltInZoomControls(false);s.setDisplayZoomControls(false);s.setMediaPlaybackRequiresUserGesture(true);
         CookieManager.getInstance().setAcceptCookie(true); CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
@@ -365,8 +366,8 @@ public class MainActivity extends Activity {
         LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(18),dp(12),dp(18),dp(10));page.setBackground(paper(tone(0xfffaf0f4),0,22));
         LinearLayout title=new LinearLayout(this);title.setGravity(Gravity.CENTER_VERTICAL);ImageView heart=new ImageView(this);heart.setImageResource(FriendsTheme.icon(themeIndex));title.addView(heart,new LinearLayout.LayoutParams(dp(39),dp(39)));LinearLayout wording=new LinearLayout(this);wording.setOrientation(1);wording.setPadding(dp(8),0,0,0);TextView name=paperText("SUCERRY Friends",21,tone(0xff956583));name.setTypeface(null,android.graphics.Typeface.BOLD);wording.addView(name);wording.addView(paperText("MY LITTLE DIARY  ·  v"+VERSION,10,tone(0xff9b8193)));title.addView(wording,new LinearLayout.LayoutParams(0,-2,1));TextView close=paperText("×",28,tone(0xff9c6b89));close.setGravity(Gravity.CENTER);close.setContentDescription("설정 닫기");close.setOnClickListener(v->{if(settingsDialog!=null)settingsDialog.dismiss();});title.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));page.addView(title);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);LinearLayout list=new LinearLayout(this);list.setOrientation(1);scroll.addView(list);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout display=paperSection(list,"01  화면 & 성능");String[] labels={"일반 모드","초경량 모드"};String[] descriptions={"  원래 디자인","  블러·그림자·애니메이션 제한"};int[] modesValues={0,2};TextView[] modes=new TextView[2];for(int i=0;i<2;i++){final int selected=i;modes[i]=paperRow(display,labels[i]+descriptions[i],"",()->{prefs.edit().putInt("mode",modesValues[selected]).apply();applyPerformance();for(int j=0;j<2;j++)markChoice(modes[j],labels[j],descriptions[j],j==selected);});markChoice(modes[i],labels[i],descriptions[i],prefs.getInt("mode",0)==modesValues[i]);}
-        paperRow(display,"화면 새로고침","↻",()->afterSettings(()->{if(web!=null&&loaded){web.reload();}else connect();}));
+        LinearLayout display=paperSection(list,"01  화면 & 성능");String[] labels={"일반 모드","초경량 모드"};String[] descriptions={"  원래 디자인","  블러·그림자·화면 전환 제한"};int[] modesValues={0,2};TextView[] modes=new TextView[2];for(int i=0;i<2;i++){final int selected=i;modes[i]=paperRow(display,labels[i]+descriptions[i],"",()->{prefs.edit().putInt("mode",modesValues[selected]).apply();applyPerformance();for(int j=0;j<2;j++)markChoice(modes[j],labels[j],descriptions[j],j==selected);});markChoice(modes[i],labels[i],descriptions[i],prefs.getInt("mode",0)==modesValues[i]);}
+        paperRow(display,"화면 새로고침","↻",()->afterSettings(this::refreshPage));
         paperRow(display,"젤리 테마",FriendsTheme.NAMES[themeIndex]+"  ›",()->afterSettings(()->themeSettings(false)));
         paperRow(display,"뷰어 크기",VIEW_NAMES[viewerIndex()]+"  ›",()->afterSettings(this::viewerSettings));
         LinearLayout reading=paperSection(list,"02  나의 채팅");paperRow(reading,"마지막 읽던 위치",chatMemory.enabled()?"ON  ›":"OFF  ›",()->afterSettings(this::readingSettings));TextView[] keyboardRow=new TextView[1];keyboardRow[0]=paperRow(reading,"전송 후 키보드 자동 닫기 · "+(prefs.getBoolean("hideKeyboardAfterSend",true)?"ON":"OFF"),"",()->{boolean on=!prefs.getBoolean("hideKeyboardAfterSend",true);prefs.edit().putBoolean("hideKeyboardAfterSend",on).apply();keyboardRow[0].setText("전송 후 키보드 자동 닫기 · "+(on?"ON":"OFF"));refreshKeyboardHook();});
@@ -377,6 +378,20 @@ public class MainActivity extends Activity {
         TextView footer=paperText("♡  made for your stories",11,tone(0xffac889e));footer.setGravity(Gravity.CENTER);footer.setPadding(0,dp(10),0,dp(2));list.addView(footer);
         AlertDialog dialog=new AlertDialog.Builder(this,dialogStyle()).setView(page).create();track(dialog);Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(24),dp(440));int height=Math.min(Math.max(dp(240),root.getHeight()-root.getPaddingTop()-root.getPaddingBottom()-dp(28)),dp(670));w.setLayout(width,height);}
     }
+    private void refreshPage(){
+        if(!available())return;
+        if(web==null||!loaded||!isCurrentOrigin(web.getUrl())){connect();return;}
+        track(new AlertDialog.Builder(this,dialogStyle()).setTitle("화면 새로고침")
+            .setMessage("작성 중인 입력이나 생성 중인 답변이 있다면 먼저 완료해 줘. 서버는 재시작하지 않아.")
+            .setPositiveButton("새로고침",(d,w)->reloadWithReadingPosition()).setNegativeButton("취소",null).create());
+    }
+    private void reloadWithReadingPosition(){
+        if(!available()||web==null||!loaded||!isCurrentOrigin(web.getUrl()))return;
+        final WebView target=web;final long nav=navigationAt;final boolean[] done={false};
+        Runnable reload=()->{if(done[0])return;done[0]=true;if(available()&&target==web&&loaded&&nav==navigationAt&&isCurrentOrigin(target.getUrl()))target.reload();};
+        ui.postDelayed(reload,800);
+        target.evaluateJavascript("window.__sucerryReading?.flush()",result->{ui.removeCallbacks(reload);reload.run();});
+    }
     private int viewerIndex(){return Math.max(0,Math.min(3,prefs.getInt("viewerSize",1)));}
     private void viewerSettings(){if(locked)return;paperChoice("뷰어 크기",VIEW_NAMES,viewerIndex(),w->{prefs.edit().putInt("viewerSize",w).apply();applyPerformance();},this::settings);}
     private void applyPerformance(){
@@ -384,9 +399,11 @@ public class MainActivity extends Activity {
         int mode=prefs.getInt("mode",0), zoom=VIEW_SIZES[viewerIndex()];
         if(web.getSettings().getTextZoom()!=100)web.getSettings().setTextZoom(100);
         String css=mode==0?"":"#chat, .mes, .drawer-content, #send_form, #top-settings-holder {backdrop-filter:none!important; -webkit-backdrop-filter:none!important; box-shadow:none!important;} #chat .mes, #chat .mes * {text-shadow:none!important;}";
-        if(mode!=0)css+=" #chat *, .drawer-content * {animation-duration:0.001s!important; transition-duration:0.001s!important;}";
+        // Do not clamp extension animations or transitions to 1ms. Infinite typing loops can flicker.
+        // Keep descendant animations and pseudo-elements intact; limit only container transitions.
+        if(mode!=0)css+=" #chat .mes, .drawer-content {transition:none!important;}";
         // Keep the native viewport and all avatar dimensions unchanged. Only scale text locally.
-        if(zoom!=100)css+=" #chat .mes_text, #send_textarea {font-size:"+zoom+"%!important; overflow-wrap:anywhere;} #chat .mes_text img {max-width:100%;height:auto;} .welcomeRecent .recentChat .chatNameContainer {font-size:calc(var(--mainFontSize, 1rem) * "+(zoom/100.0)+")!important;} .welcomeRecent .recentChat .chatMessageContainer {font-size:calc(var(--mainFontSize, 1rem) * "+(zoom*0.0085)+")!important;} .welcomeRecent .recentChat .recentChatInfo {min-width:0;} .welcomeRecent .recentChat .avatar {flex:0 0 auto!important;} .welcomeRecent .recentChat .chatName {min-width:0;} ";
+        if(zoom!=100)css+=" #chat .mes .mesAvatarWrapper, #chat .mes .avatar {flex-shrink:0!important;} #chat .mes .mes_block {min-width:0;} #chat .mes_text, #send_textarea {font-size:"+zoom+"%!important; overflow-wrap:anywhere;} #chat .mes_text img {max-width:100%;height:auto;} .welcomeRecent .recentChat .chatNameContainer {font-size:calc(var(--mainFontSize, 1rem) * "+(zoom/100.0)+")!important;} .welcomeRecent .recentChat .chatMessageContainer {font-size:calc(var(--mainFontSize, 1rem) * "+(zoom*0.0085)+")!important;} .welcomeRecent .recentChat .recentChatInfo {min-width:0;} .welcomeRecent .recentChat .avatar {flex:0 0 auto!important;} .welcomeRecent .recentChat .chatName {min-width:0;} ";
         web.evaluateJavascript("(()=>{let s=document.getElementById('sucerry-app-performance');if(!s){s=document.createElement('style');s.id='sucerry-app-performance';document.head.append(s);}const css="+org.json.JSONObject.quote(css)+";if(s.textContent!==css)s.textContent=css;})()",null);
     }
     private boolean canDiagnose(){return !locked&&web!=null&&loaded&&local(Uri.parse(web.getUrl()==null?"":web.getUrl()));}
