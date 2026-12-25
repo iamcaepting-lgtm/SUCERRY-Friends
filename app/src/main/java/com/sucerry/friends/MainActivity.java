@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     private UpdateManager updater;
     private ReplyNotifications replies;
     
-    static final String VERSION="1.2.3";
+    static final String VERSION="1.2.4";
     private JumpPoster jumpPoster;
     private boolean waitingForServer;
     private void syncPoster(){if(jumpPoster!=null)jumpPoster.play(waitingForServer&&foreground&&!locked&&!destroyed);}
@@ -140,6 +140,48 @@ public class MainActivity extends Activity {
         createLoading();applyNativeTheme();
         locked=prefs.contains("pinHash"); if(locked) showLock(false); else showLock(true);
     }
+    private static final String KEYBOARD_PREF="keyboardGuardV2";
+    private WebResourceResponse keyboardConflict(WebResourceRequest request){
+        Uri address=request.getUrl();
+        String path=address.getPath();
+        if(request.isForMainFrame()||path==null||!path.endsWith("/index.js")||
+                !path.toLowerCase(java.util.Locale.ROOT).matches(".*/scripts/extensions/third-party/st-keyboard-guard(?:-main)?/index[.]js")||
+                !local(address)||!prefs.getBoolean(KEYBOARD_PREF,true))return null;
+        // Only the known duplicate script is skipped inside this viewer.
+        return new WebResourceResponse("application/javascript","UTF-8",200,"OK",
+                java.util.Collections.singletonMap("Cache-Control","no-store"),
+                new java.io.ByteArrayInputStream(new byte[0]));
+    }
+    private void suspendKeyboard(){
+        if(web!=null && loaded && !destroyed && prefs.getBoolean(KEYBOARD_PREF,true) && isCurrentOrigin(web.getUrl()))
+            web.evaluateJavascript("window.__sucerryKeyboardGuard?.suspend()",null);
+    }
+    private String guardSource;
+    private void applyKeyboardGuard(WebView target){
+        if(target==null||target!=web||!loaded||pageFailed||destroyed||!isCurrentOrigin(target.getUrl()))return;
+        if(!prefs.getBoolean(KEYBOARD_PREF,true)){
+            target.evaluateJavascript("window.__sucerryKeyboardGuard?.dispose()",null);
+            return;
+        }
+        if(guardSource==null){
+            try(java.io.InputStream stream=getAssets().open("keyboard-guard.js");
+                java.util.Scanner reader=new java.util.Scanner(stream,"UTF-8").useDelimiter("\\A")){
+                guardSource=reader.next();
+            }catch(Exception ex){note("키보드 설정을 적용하지 못했어.");return;}
+        }
+        target.evaluateJavascript(guardSource,null);
+    }
+    private void keyboardRow(LinearLayout section){
+        TextView[] row=new TextView[1];
+        String title="입력칸 터치 시에만 키보드 열기 · ";
+        row[0]=paperRow(section,title+(prefs.getBoolean(KEYBOARD_PREF,true)?"ON":"OFF"),"",()->{
+            boolean on=!prefs.getBoolean(KEYBOARD_PREF,true);
+            prefs.edit().putBoolean(KEYBOARD_PREF,on).apply();
+            row[0].setText(title+(on?"ON":"OFF"));
+            applyKeyboardGuard(web);
+            note("기존 키보드 확장을 사용 중이면 작성한 내용을 저장하고 새로고침해 줘.");
+        });
+    }
     private void createWeb(){
         long init=SystemClock.elapsedRealtime();
         web=new WebView(this); content.addView(web,0,new FrameLayout.LayoutParams(-1,-1));
@@ -155,12 +197,12 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 Uri u=r.getUrl();
                 if("http".equalsIgnoreCase(u.getScheme())&&!local(u))return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",java.util.Collections.emptyMap(),new java.io.ByteArrayInputStream(new byte[0]));
-                return null;
+                return keyboardConflict(r);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return r.isForMainFrame()&&!local(r.getUrl());}
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){if(destroyed||v!=web)return;pageEpoch++;cancelChoice();replies.detach();chatMemory.detach();if(!local(Uri.parse(url))){v.stopLoading();pageFailed=true;loaded=false;showStatus("등록된 서버 외부로 이동하는 연결을 차단했어.",true);return;}pageFailed=false;loaded=false;navigationAt=SystemClock.elapsedRealtime();visibleMs=-1;finishMs=-1;consoleErrors=0;consoleWarnings=0;consoleLog.clear();}
             @Override public void onPageCommitVisible(WebView v,String url){if(!destroyed&&v==web&&!pageFailed&&local(Uri.parse(url))){if(visibleMs<0&&navigationAt>=0)visibleMs=SystemClock.elapsedRealtime()-navigationAt;}}
-            @Override public void onPageFinished(WebView v,String url){if(destroyed||v!=web||pageFailed||loaded||!local(Uri.parse(url)))return; loaded=true;if(navigationAt>=0)finishMs=SystemClock.elapsedRealtime()-navigationAt;waitingForServer=false;syncPoster();loading.setVisibility(View.GONE);applyPerformance();checkSpeechSupport();vertexOnce(v,pageEpoch);replies.attach(web);chatMemory.attach(web);if(!destroyed)cookieIo.execute(()->{try{CookieManager.getInstance().flush();}catch(Exception ignored){}});}
+            @Override public void onPageFinished(WebView v,String url){if(destroyed||v!=web||pageFailed||loaded||!local(Uri.parse(url)))return; loaded=true;if(navigationAt>=0)finishMs=SystemClock.elapsedRealtime()-navigationAt;waitingForServer=false;syncPoster();loading.setVisibility(View.GONE);applyPerformance();applyKeyboardGuard(v);checkSpeechSupport();vertexOnce(v,pageEpoch);replies.attach(web);chatMemory.attach(web);if(!destroyed)cookieIo.execute(()->{try{CookieManager.getInstance().flush();}catch(Exception ignored){}});}
             @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(!destroyed&&v==web&&r.isForMainFrame()){pageFailed=true;loaded=false;replies.detach();chatMemory.detach();showStatus("☠️ 연결이 끊겼어. 서버를 확인해 줘.",true);}}
             @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
                 if(v==web){connectionAttempt++;loaded=false;pageFailed=true;replies.detach();chatMemory.detach();web=null;
@@ -452,7 +494,7 @@ public class MainActivity extends Activity {
     private void paperChoice(String title,String[] labels,int current,java.util.function.IntConsumer select,Runnable back){paperPanel(title,list->{LinearLayout section=paperSection(list,"♡");TextView[] rows=new TextView[labels.length];for(int i=0;i<labels.length;i++){final int n=i;rows[i]=paperRow(section,labels[i],"",()->{select.accept(n);for(int j=0;j<rows.length;j++)markChoice(rows[j],labels[j],"",j==n);});markChoice(rows[i],labels[i],"",i==current);}TextView done=paperRow(section,"완료 ♡","",()->{if(settingsDialog!=null)settingsDialog.dismiss();back.run();});((View)done.getParent()).setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(tone(0x22bd7898)),jellyAction(true),null));done.setGravity(Gravity.CENTER);},back);}
     private void readingSettings(){paperMenu("마지막 읽던 위치",new String[]{"위치 기억 · "+(chatMemory.enabled()?"ON":"OFF"),"저장한 위치 지우기"},i->{if(i==0){chatMemory.setEnabled(!chatMemory.enabled());readingSettings();}else track(new AlertDialog.Builder(this,dialogStyle()).setTitle("읽던 위치 기록 삭제").setMessage("저장된 스크롤 위치만 지워. 실제 채팅은 그대로야.").setPositiveButton("삭제",(d,w)->{chatMemory.clear();readingSettings();}).setNegativeButton("취소",(d,w)->readingSettings()).create());},this::settings);}
     private void afterSettings(Runnable action){if(settingsDialog!=null)settingsDialog.dismiss();if(available())action.run();}
-    void settings(){
+    void settings(){suspendKeyboard();
         if(!available())return;
         LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(18),dp(12),dp(18),dp(10));page.setBackground(paper(tone(0xfffaf0f4),0,22));
         LinearLayout title=new LinearLayout(this);title.setGravity(Gravity.CENTER_VERTICAL);ImageView heart=new ImageView(this);heart.setImageResource(FriendsTheme.icon(themeIndex));title.addView(heart,new LinearLayout.LayoutParams(dp(39),dp(39)));LinearLayout wording=new LinearLayout(this);wording.setOrientation(1);wording.setPadding(dp(8),0,0,0);TextView name=paperText("SUCERRY Friends",21,tone(0xff956583));name.setTypeface(null,android.graphics.Typeface.BOLD);wording.addView(name);wording.addView(paperText("MY LITTLE DIARY  ·  v"+VERSION,10,tone(0xff9b8193)));title.addView(wording,new LinearLayout.LayoutParams(0,-2,1));TextView close=paperText("×",28,tone(0xff9c6b89));close.setGravity(Gravity.CENTER);close.setContentDescription("설정 닫기");close.setOnClickListener(v->{if(settingsDialog!=null)settingsDialog.dismiss();});title.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));page.addView(title);
@@ -462,6 +504,7 @@ public class MainActivity extends Activity {
         paperRow(display,"젤리 테마",FriendsTheme.NAMES[themeIndex]+"  ›",()->afterSettings(()->themeSettings(false)));
         paperRow(display,"뷰어 크기",VIEW_NAMES[viewerIndex()]+"  ›",()->afterSettings(this::viewerSettings));
         LinearLayout reading=paperSection(list,"02  나의 채팅");paperRow(reading,"마지막 읽던 위치",chatMemory.enabled()?"ON  ›":"OFF  ›",()->afterSettings(this::readingSettings));paperRow(reading,"메시지 선택 삭제","›",()->afterSettings(this::selectMessages));paperRow(reading,"채팅 긴 캡처","›",()->afterSettings(this::longShot));
+        keyboardRow(reading);
         TextView[] vertex=new TextView[1];
         String label="Vertex 연결 1회 재시도 · ";
         vertex[0]=paperRow(reading,label+(prefs.getBoolean("vertexOnce",false)?"ON":"OFF"),"",()->{
@@ -544,7 +587,7 @@ public class MainActivity extends Activity {
     }
     private String metric(String label,org.json.JSONObject x){return label+": "+(x==null||x.optInt("count")==0?"표본 없음":x.optInt("count")+"회 / 평균 "+x.optInt("avg")+" ms / 최대 "+x.optInt("max")+" ms");}
     @Override protected void onResume(){super.onResume();foreground=true;if(!locked&&backgroundAt>=0&&SystemClock.elapsedRealtime()-backgroundAt>=LOCK_MIN[lockIndex()]*60000L)showLock(false);backgroundAt=-1;if(locked)ui.post(this::maybeAutoBio);else deliverPick();syncPoster();if(updater!=null)updater.onResume();if(replies!=null){replies.clearReadNotifications();replies.foreground(true);}if(chatMemory!=null)chatMemory.resume();}
-    @Override protected void onPause(){if(Build.VERSION.SDK_INT>=33&&capture!=null)capture.cancelManual();if(chatMemory!=null)chatMemory.pause();foreground=false;syncPoster();if(updater!=null)updater.pause();if(replies!=null)replies.foreground(false);if(settingsDialog!=null)settingsDialog.dismiss();if(prefs.contains("pinHash")&&!locked){backgroundAt=SystemClock.elapsedRealtime();if(lockIndex()==0)showLock(false);}super.onPause();}
+    @Override protected void onPause(){suspendKeyboard();if(Build.VERSION.SDK_INT>=33&&capture!=null)capture.cancelManual();if(chatMemory!=null)chatMemory.pause();foreground=false;syncPoster();if(updater!=null)updater.pause();if(replies!=null)replies.foreground(false);if(settingsDialog!=null)settingsDialog.dismiss();if(prefs.contains("pinHash")&&!locked){backgroundAt=SystemClock.elapsedRealtime();if(lockIndex()==0)showLock(false);}super.onPause();}
     @Override protected void onStop(){boolean wasPrompt=bioCancel!=null;cancelBio();if(locked&&!wasPrompt)autoBioAttempted=false;super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==pickId&&chooser!=null)receivePick(result,data);}
     @Override public void onBackPressed(){if(!locked&&web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
