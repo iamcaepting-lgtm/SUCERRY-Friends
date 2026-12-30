@@ -2,7 +2,7 @@ name: Build SUCERRY Friends signed APK
 on:
   push:
     branches: [main]
-    paths: ['gradle.properties']
+    paths: ['.github/workflows/build.yml']
   workflow_dispatch:
     inputs:
       publish:
@@ -13,8 +13,8 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.before == '761f9d48af43bd3726032186ce3e5ce5d97dfb44'
-    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.before == '9a8dcc8cbd1307d874aadf6e210b0723b5d8b1e2'
+    runs-on: ubuntu-22.04
     permissions:
       contents: read
     steps:
@@ -69,9 +69,9 @@ jobs:
           path: dist/
           if-no-files-found: error
   release:
-    if: ${{ inputs.publish || (github.event_name == 'push' && github.event.before == '761f9d48af43bd3726032186ce3e5ce5d97dfb44') }}
+    if: ${{ inputs.publish || (github.event_name == 'push' && github.event.before == '9a8dcc8cbd1307d874aadf6e210b0723b5d8b1e2') }}
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
@@ -88,5 +88,5 @@ jobs:
           version=$(cat dist/version.txt)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           (cd dist && sha256sum -c SHA256SUMS.txt)
-          if gh release view "v$version" >/dev/null 2>&1; then echo 'Release already exists'; exit 1; fi
+          if gh release view "v$version" >/dev/null 2>&1; then echo 'Release already exists'; exit 0; fi
           gh release create "v$version" "dist/SUCERRY-Friends-v$version.apk" dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "SUCERRY Friends v$version" --notes '키보드 오작동 방지, 전송 후 키보드 닫기, 초안 복구, 메시지 선택 및 테마별 설정 화면 개선.'
