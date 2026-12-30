@@ -1,0 +1,33 @@
+name: Publish verified Friends 1.2.8
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-friends-128.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.event.before == '1df5d15f750acd6718835060361397a9866a9b29'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SUCERRY-Friends-signed-apk
+          run-id: 52793461575
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Verify signed artifact and publish on main
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          apk=SUCERRY-Friends-v1.2.8.apk
+          echo "8b9c204ecbb314853839efc6c4d6aef669fe47e095a892028535ef6a6428705d  $apk" | sha256sum -c -
+          sha256sum "$apk" > SHA256SUMS.txt
+          test "$(cat version.txt)" = 1.2.8
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh release create v1.2.8 "$apk" SHA256SUMS.txt --target main --title "SUCERRY Friends v1.2.8" --notes '키보드 오작동 방지, 전송 후 키보드 닫기, 초안 복구, 메시지 선택과 테마별 설정 화면 개선.'
+          gh release view v1.2.8 --json url,assets,isDraft,isPrerelease
