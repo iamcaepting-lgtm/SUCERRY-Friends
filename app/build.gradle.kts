@@ -1,6 +1,7 @@
 plugins { id("com.android.application") }
 android {
     namespace = "com.sucerry.friends"
+    buildFeatures { buildConfig = true }
     compileSdk = 35
     defaultConfig {
         applicationId = "com.sucerry.friends"

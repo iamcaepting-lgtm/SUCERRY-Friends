@@ -4,7 +4,7 @@ import android.graphics.Color;
 
 /** Only native app chrome is themed. SillyTavern CSS remains untouched. */
 final class FriendsTheme {
-    static final String[] NAMES={"체리","클로버","별"};
+    static final String[] NAMES={"체리","클로버","하트"};
     static int valid(int n){return Math.max(0,Math.min(2,n));}
     static int icon(int theme){return new int[]{R.drawable.heart_cherry,R.drawable.heart_clover,R.drawable.heart_star}[valid(theme)];}
     static int color(int theme,int argb){
